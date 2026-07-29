@@ -1,0 +1,26 @@
+class CategoryKeywords {
+  static const Map<String, String> keywordCategoryMap = {
+    'swiggy': 'Food',
+    'zomato': 'Food',
+    'blinkit': 'Grocery',
+    'zepto': 'Grocery',
+    'amazon': 'Shopping',
+    'flipkart': 'Shopping',
+    'uber': 'Travel',
+    'ola': 'Travel',
+    'rapido': 'Travel',
+    'apollo': 'Healthcare',
+    'hospital': 'Healthcare',
+    'mseb': 'Bills & Utilities',
+    'electricity': 'Bills & Utilities',
+    'water': 'Bills & Utilities',
+    'gas': 'Bills & Utilities',
+    'netflix': 'Entertainment',
+    'spotify': 'Entertainment',
+    'hotstar': 'Entertainment',
+    'college': 'Education',
+    'faculty': 'Education',
+    'university': 'Education',
+    'dmiher': 'Education',
+  };
+}
