@@ -1,3 +1,4 @@
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../parsers/finance_calculators.dart';
@@ -9,238 +10,363 @@ class CalculatorScreen extends StatefulWidget {
   State<CalculatorScreen> createState() => _CalculatorScreenState();
 }
 
-class _CalculatorScreenState extends State<CalculatorScreen>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
-  final _sipAmount = TextEditingController(text: '5000');
-  final _sipRate = TextEditingController(text: '12');
-  final _sipYears = TextEditingController(text: '10');
-  final _fdAmount = TextEditingController(text: '100000');
-  final _fdRate = TextEditingController(text: '7');
-  final _fdYears = TextEditingController(text: '3');
-  final _rdAmount = TextEditingController(text: '5000');
-  final _rdRate = TextEditingController(text: '7');
-  final _rdMonths = TextEditingController(text: '24');
-  final _loanAmount = TextEditingController(text: '500000');
-  final _loanRate = TextEditingController(text: '10');
-  final _loanMonths = TextEditingController(text: '60');
+class _CalculatorScreenState extends State<CalculatorScreen> {
+  static const _teal = Color(0xFF1B3A38);
+  static const _lime = Color(0xFFD4FF5C);
+  static const _lavender = Color(0xFFC9BFEA);
+  static const _mint = Color(0xFFDDF4E7);
+  static const _peach = Color(0xFFF5E9DC);
 
+  int _tab = 0;
   FinanceResult? _result;
-  String _calculatorName = 'SIP';
 
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 4, vsync: this);
-    _tabController.addListener(() {
-      if (!_tabController.indexIsChanging) setState(() => _result = null);
-    });
-  }
+  double _sipAmount = 5000;
+  double _sipRate = 12;
+  double _sipYears = 10;
+  double _fdAmount = 100000;
+  double _fdRate = 7;
+  double _fdYears = 3;
+  double _rdAmount = 5000;
+  double _rdRate = 7;
+  double _rdMonths = 24;
+  double _loanAmount = 500000;
+  double _loanRate = 10;
+  double _loanMonths = 60;
 
-  @override
-  void dispose() {
-    _tabController.dispose();
-    for (final controller in [
-      _sipAmount, _sipRate, _sipYears, _fdAmount, _fdRate, _fdYears,
-      _rdAmount, _rdRate, _rdMonths, _loanAmount, _loanRate, _loanMonths,
-    ]) {
-      controller.dispose();
-    }
-    super.dispose();
-  }
+  String get _name => const ['SIP', 'FD', 'RD', 'EMI'][_tab];
+  bool get _isLoan => _tab == 3;
 
-  double? _positiveDouble(TextEditingController controller, String label) {
-    final value = double.tryParse(controller.text.trim());
-    if (value == null || value < 0) {
-      _showError('Enter a valid $label (zero or more).');
-      return null;
-    }
-    return value;
-  }
-
-  int? _positiveInt(TextEditingController controller, String label) {
-    final value = int.tryParse(controller.text.trim());
-    if (value == null || value <= 0) {
-      _showError('Enter a whole number greater than zero for $label.');
-      return null;
-    }
-    return value;
-  }
-
-  void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  void _calculateSip() {
-    final amount = _positiveDouble(_sipAmount, 'monthly investment');
-    final rate = _positiveDouble(_sipRate, 'annual return rate');
-    final years = _positiveInt(_sipYears, 'years');
-    if (amount == null || rate == null || years == null) return;
-    if (amount == 0) {
-      _showError('Monthly investment must be greater than zero.');
-      return;
-    }
+  void _selectTab(int index) {
     setState(() {
-      _calculatorName = 'SIP';
-      _result = FinanceCalculators.calculateSIP(amount, rate, years);
+      _tab = index;
+      _result = null;
     });
   }
 
-  void _calculateFd() {
-    final amount = _positiveDouble(_fdAmount, 'principal');
-    final rate = _positiveDouble(_fdRate, 'annual interest rate');
-    final years = _positiveInt(_fdYears, 'years');
-    if (amount == null || rate == null || years == null) return;
-    if (amount == 0) {
-      _showError('Principal amount must be greater than zero.');
-      return;
-    }
+  void _calculate() {
     setState(() {
-      _calculatorName = 'FD';
-      _result = FinanceCalculators.calculateFD(amount, rate, years);
+      switch (_tab) {
+        case 0:
+          _result = FinanceCalculators.calculateSIP(_sipAmount, _sipRate, _sipYears.round());
+        case 1:
+          _result = FinanceCalculators.calculateFD(_fdAmount, _fdRate, _fdYears.round());
+        case 2:
+          _result = FinanceCalculators.calculateRD(_rdAmount, _rdRate, _rdMonths.round());
+        case 3:
+          _result = FinanceCalculators.calculateEMI(_loanAmount, _loanRate, _loanMonths.round());
+      }
     });
   }
 
-  void _calculateRd() {
-    final amount = _positiveDouble(_rdAmount, 'monthly deposit');
-    final rate = _positiveDouble(_rdRate, 'annual interest rate');
-    final months = _positiveInt(_rdMonths, 'months');
-    if (amount == null || rate == null || months == null) return;
-    if (amount == 0) {
-      _showError('Monthly deposit must be greater than zero.');
-      return;
+  String _money(double value) {
+    final whole = value.round().toString();
+    final buffer = StringBuffer();
+    for (var index = 0; index < whole.length; index++) {
+      if (index > 0 && (whole.length - index) % 3 == 0) buffer.write(',');
+      buffer.write(whole[index]);
     }
-    setState(() {
-      _calculatorName = 'RD';
-      _result = FinanceCalculators.calculateRD(amount, rate, months);
-    });
-  }
-
-  void _calculateEmi() {
-    final amount = _positiveDouble(_loanAmount, 'loan amount');
-    final rate = _positiveDouble(_loanRate, 'annual interest rate');
-    final months = _positiveInt(_loanMonths, 'tenure in months');
-    if (amount == null || rate == null || months == null) return;
-    if (amount == 0) {
-      _showError('Loan amount must be greater than zero.');
-      return;
-    }
-    setState(() {
-      _calculatorName = 'Loan EMI';
-      _result = FinanceCalculators.calculateEMI(amount, rate, months);
-    });
-  }
-
-  Widget _field(String label, TextEditingController controller, {bool wholeNumber = false}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: TextField(
-        controller: controller,
-        keyboardType: TextInputType.numberWithOptions(decimal: !wholeNumber),
-        decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
-      ),
-    );
-  }
-
-  Widget _calculatorForm({
-    required List<Widget> fields,
-    required VoidCallback onCalculate,
-  }) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        ...fields,
-        const SizedBox(height: 4),
-        FilledButton.icon(
-          onPressed: onCalculate,
-          icon: const Icon(Icons.calculate),
-          label: const Text('Calculate'),
-        ),
-        if (_result != null) ...[
-          const SizedBox(height: 24),
-          Text('$_calculatorName Result', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          if (_result!.monthlyEmi != null)
-            _resultCard('Monthly EMI', _result!.monthlyEmi!, Colors.deepPurple),
-          _resultCard(
-            _calculatorName == 'Loan EMI' ? 'Loan Amount' : 'Total Invested',
-            _result!.totalInvested,
-            Colors.blue,
-          ),
-          _resultCard(
-            _calculatorName == 'Loan EMI' ? 'Total Interest' : 'Estimated Returns',
-            _result!.estimatedReturns,
-            Colors.green,
-          ),
-          _resultCard(
-            _calculatorName == 'Loan EMI' ? 'Total Payment' : 'Maturity Value',
-            _result!.maturityValue,
-            Colors.orange,
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _resultCard(String label, double amount, Color color) {
-    return Card(
-      elevation: 4,
-      child: ListTile(
-        leading: CircleAvatar(backgroundColor: color, child: const Icon(Icons.currency_rupee, color: Colors.white)),
-        title: Text(label),
-        trailing: Text('₹${amount.toStringAsFixed(2)}',
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
-      ),
-    );
+    return '₹$buffer';
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Investment Calculators'),
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: const [Tab(text: 'SIP'), Tab(text: 'FD'), Tab(text: 'RD'), Tab(text: 'EMI')],
+      backgroundColor: const Color(0xFFF8F8F6),
+      body: SafeArea(
+        bottom: false,
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(child: _header(context)),
+            SliverToBoxAdapter(
+              child: Transform.translate(
+                offset: const Offset(0, -20),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: _inputCard(),
+                ),
+              ),
+            ),
+            if (_result != null)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+                sliver: SliverList(
+                  delegate: SliverChildListDelegate([_resultSection(_result!)]),
+                ),
+              ),
+          ],
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
+    );
+  }
+
+  Widget _header(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 28),
+      decoration: const BoxDecoration(
+        color: _teal,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+      ),
+      child: Column(
         children: [
-          _calculatorForm(
-            fields: [
-              _field('Monthly investment (₹)', _sipAmount),
-              _field('Expected annual return (%)', _sipRate),
-              _field('Investment period (years)', _sipYears, wholeNumber: true),
-            ],
-            onCalculate: _calculateSip,
+          SizedBox(
+            height: 56,
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'Back',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                ),
+                const Expanded(
+                  child: Text(
+                    'Calculators',
+                    style: TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                const Padding(
+                  padding: EdgeInsets.only(right: 12),
+                  child: Icon(Icons.calculate_rounded, color: _lime),
+                ),
+              ],
+            ),
           ),
-          _calculatorForm(
-            fields: [
-              _field('Principal amount (₹)', _fdAmount),
-              _field('Annual interest rate (%)', _fdRate),
-              _field('Tenure (years)', _fdYears, wholeNumber: true),
-            ],
-            onCalculate: _calculateFd,
-          ),
-          _calculatorForm(
-            fields: [
-              _field('Monthly deposit (₹)', _rdAmount),
-              _field('Annual interest rate (%)', _rdRate),
-              _field('Tenure (months)', _rdMonths, wholeNumber: true),
-            ],
-            onCalculate: _calculateRd,
-          ),
-          _calculatorForm(
-            fields: [
-              _field('Loan amount (₹)', _loanAmount),
-              _field('Annual interest rate (%)', _loanRate),
-              _field('Tenure (months)', _loanMonths, wholeNumber: true),
-            ],
-            onCalculate: _calculateEmi,
+          Row(
+            children: List.generate(4, (index) {
+              final selected = index == _tab;
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(right: index == 3 ? 0 : 7),
+                  child: InkWell(
+                    onTap: () => _selectTab(index),
+                    borderRadius: BorderRadius.circular(22),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(
+                        color: selected ? _lime : Colors.white.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: selected ? _lime : Colors.white.withValues(alpha: 0.55)),
+                      ),
+                      child: Text(
+                        const ['SIP', 'FD', 'RD', 'EMI'][index],
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: selected ? _teal : Colors.white, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _inputCard() {
+    final sliders = switch (_tab) {
+      0 => [
+          _slider('Monthly investment', _sipAmount, 500, 50000, 500, _money, (value) => _sipAmount = value),
+          _slider('Expected return', _sipRate, 1, 30, 0.5, (v) => '${v.toStringAsFixed(1)}%', (value) => _sipRate = value),
+          _slider('Investment period', _sipYears, 1, 30, 1, (v) => '${v.round()} years', (value) => _sipYears = value),
+        ],
+      1 => [
+          _slider('Principal amount', _fdAmount, 1000, 1000000, 1000, _money, (value) => _fdAmount = value),
+          _slider('Interest rate', _fdRate, 1, 15, 0.25, (v) => '${v.toStringAsFixed(2)}%', (value) => _fdRate = value),
+          _slider('Tenure', _fdYears, 1, 15, 1, (v) => '${v.round()} years', (value) => _fdYears = value),
+        ],
+      2 => [
+          _slider('Monthly deposit', _rdAmount, 500, 50000, 500, _money, (value) => _rdAmount = value),
+          _slider('Interest rate', _rdRate, 1, 15, 0.25, (v) => '${v.toStringAsFixed(2)}%', (value) => _rdRate = value),
+          _slider('Tenure', _rdMonths, 6, 120, 1, (v) => '${v.round()} months', (value) => _rdMonths = value),
+        ],
+      _ => [
+          _slider('Loan amount', _loanAmount, 10000, 5000000, 10000, _money, (value) => _loanAmount = value),
+          _slider('Interest rate', _loanRate, 1, 25, 0.25, (v) => '${v.toStringAsFixed(2)}%', (value) => _loanRate = value),
+          _slider('Loan tenure', _loanMonths, 6, 360, 1, (v) => '${v.round()} months', (value) => _loanMonths = value),
+        ],
+    };
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const [BoxShadow(color: Color(0x18000000), blurRadius: 18, offset: Offset(0, 7))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('$_name calculator', style: const TextStyle(color: _teal, fontSize: 20, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Text(_formHint, style: const TextStyle(color: Color(0xFF74827F), fontSize: 14)),
+          const SizedBox(height: 16),
+          ...sliders,
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: _calculate,
+              style: FilledButton.styleFrom(
+                backgroundColor: _teal,
+                foregroundColor: _lime,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: const StadiumBorder(),
+              ),
+              child: const Text('Calculate', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String get _formHint => switch (_tab) {
+        0 => 'Grow a monthly investment with compound returns.',
+        1 => 'Estimate the maturity amount for a fixed deposit.',
+        2 => 'Plan a recurring monthly deposit.',
+        _ => 'Estimate your monthly loan instalment.',
+      };
+
+  Widget _slider(
+    String label,
+    double value,
+    double min,
+    double max,
+    double divisionsStep,
+    String Function(double) display,
+    ValueChanged<double> onChanged,
+  ) {
+    final divisions = ((max - min) / divisionsStep).round();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(label, style: const TextStyle(color: _teal, fontWeight: FontWeight.w700)),
+              Text(display(value), style: const TextStyle(color: _teal, fontWeight: FontWeight.w800)),
+            ],
+          ),
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              activeTrackColor: _lime,
+              inactiveTrackColor: const Color(0xFFE5E8E7),
+              thumbColor: _teal,
+              overlayColor: _lime.withValues(alpha: 0.22),
+              trackHeight: 5,
+            ),
+            child: Slider(
+              value: value.clamp(min, max),
+              min: min,
+              max: max,
+              divisions: divisions,
+              onChanged: (newValue) => setState(() {
+                onChanged(newValue);
+                _result = null;
+              }),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _resultSection(FinanceResult result) {
+    final investedLabel = _isLoan ? 'Loan amount' : 'Invested';
+    final returnsLabel = _isLoan ? 'Total interest' : 'Returns';
+    final maturityLabel = _isLoan ? 'Total payment' : 'Maturity value';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Your estimate', style: TextStyle(color: _teal, fontSize: 21, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 12),
+        if (result.monthlyEmi != null) ...[
+          _statCard('Monthly EMI', _money(result.monthlyEmi!), _mint, Icons.calendar_month_rounded),
+          const SizedBox(height: 10),
+        ],
+        Row(
+          children: [
+            Expanded(child: _statCard(investedLabel, _money(result.totalInvested), _lavender, Icons.account_balance_wallet_rounded)),
+            const SizedBox(width: 10),
+            Expanded(child: _statCard(returnsLabel, _money(result.estimatedReturns), _peach, Icons.trending_up_rounded)),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _statCard(maturityLabel, _money(result.maturityValue), _mint, Icons.auto_graph_rounded),
+        const SizedBox(height: 22),
+        const Text('Amount breakdown', style: TextStyle(color: _teal, fontSize: 18, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 12),
+        _donutChart(result, investedLabel, returnsLabel),
+      ],
+    );
+  }
+
+  Widget _statCard(String label, String value, Color color, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(16)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: _teal, size: 20),
+          const SizedBox(height: 14),
+          Text(label, style: const TextStyle(color: _teal, fontSize: 12, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _teal, fontSize: 17, fontWeight: FontWeight.w900)),
+        ],
+      ),
+    );
+  }
+
+  Widget _donutChart(FinanceResult result, String investedLabel, String returnsLabel) {
+    final firstValue = result.totalInvested;
+    final secondValue = result.estimatedReturns;
+    return Container(
+      height: 220,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+      child: Row(
+        children: [
+          Expanded(
+            child: PieChart(
+              PieChartData(
+                centerSpaceRadius: 38,
+                sectionsSpace: 3,
+                sections: [
+                  PieChartSectionData(value: firstValue, color: _lime, radius: 48, title: ''),
+                  PieChartSectionData(value: secondValue, color: _lavender, radius: 48, title: ''),
+                ],
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 120,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _legend(_lime, investedLabel, _money(firstValue)),
+                const SizedBox(height: 16),
+                _legend(_lavender, returnsLabel, _money(secondValue)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _legend(Color color, String label, String amount) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(width: 10, height: 10, margin: const EdgeInsets.only(top: 3), decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        const SizedBox(width: 7),
+        Expanded(child: Text('$label\n$amount', style: const TextStyle(color: _teal, fontSize: 12, height: 1.35, fontWeight: FontWeight.w700))),
+      ],
     );
   }
 }

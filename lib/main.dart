@@ -1,19 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'parsers/sms_reader.dart';
-import 'test_parser.dart';
-
-import 'screens/test_database_screen.dart';
+import 'screens/dashboard_screen.dart';
+import 'screens/onboarding_screen.dart';
 import 'theme/app_theme.dart';
 
-
-void main() {
-  runTransactionParserTest();
-  runApp(const SmartSpendApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final preferences = await SharedPreferences.getInstance();
+  final hasSeenOnboarding = preferences.getBool('hasSeenOnboarding') ?? false;
+  runApp(SmartSpendApp(hasSeenOnboarding: hasSeenOnboarding));
 }
 
 class SmartSpendApp extends StatelessWidget {
-  const SmartSpendApp({super.key});
+  const SmartSpendApp({super.key, required this.hasSeenOnboarding});
+
+  final bool hasSeenOnboarding;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +28,9 @@ class SmartSpendApp extends StatelessWidget {
         theme: AppTheme.lightTheme,
         darkTheme: AppTheme.darkTheme,
         themeMode: mode,
-        home: const TestDbScreen(),
+        home: hasSeenOnboarding
+            ? const DashboardScreen()
+            : const OnboardingScreen(),
       ),
     );
   }

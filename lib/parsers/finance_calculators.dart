@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import '../models/step_up_results.dart';
+
 /// One common result shape keeps the calculator screen simple.
 class FinanceResult {
   const FinanceResult({
@@ -96,6 +98,93 @@ class FinanceCalculators {
       estimatedReturns: totalPayment - loanAmount,
       maturityValue: totalPayment,
       monthlyEmi: emi,
+    );
+  }
+
+  /// Simulates a SIP where the monthly investment rises once every year.
+  static StepUpSipResult calculateStepUpSIP(
+    double initialMonthlyInvestment,
+    double annualReturnRate,
+    int years,
+    double annualStepUpPercent,
+  ) {
+    final monthlyRate = annualReturnRate / 12 / 100;
+    final stepUpRate = annualStepUpPercent / 100;
+    var monthlyInvestment = initialMonthlyInvestment;
+    var invested = 0.0;
+    var balance = 0.0;
+    final breakdown = <StepUpSipYear>[];
+
+    for (var year = 1; year <= years; year++) {
+      for (var month = 0; month < 12; month++) {
+        // Deposit first, then let that month's balance earn one month of return.
+        invested += monthlyInvestment;
+        balance = (balance + monthlyInvestment) * (1 + monthlyRate);
+      }
+      breakdown.add(StepUpSipYear(
+        year: year,
+        monthlyInvestmentThatYear: monthlyInvestment,
+        totalInvestedTillThisYear: invested,
+        valueAtEndOfThisYear: balance,
+      ));
+      monthlyInvestment *= 1 + stepUpRate;
+    }
+
+    return StepUpSipResult(
+      yearlyBreakdown: breakdown,
+      totalInvested: invested,
+      totalReturns: balance - invested,
+      maturityValue: balance,
+    );
+  }
+
+  /// Simulates a reducing-balance loan with the EMI rising every 12 months.
+  /// The original EMI is calculated for the requested tenure; higher later EMIs
+  /// reduce principal faster and can finish the loan before the original term.
+  static StepUpEmiResult calculateStepUpEMI(
+    double loanAmount,
+    double annualInterestRate,
+    int tenureMonths,
+    double annualStepUpPercent,
+  ) {
+    final monthlyRate = annualInterestRate / 12 / 100;
+    final initialEmi = calculateEMI(loanAmount, annualInterestRate, tenureMonths)
+        .monthlyEmi!;
+    final stepUpRate = annualStepUpPercent / 100;
+    var emi = initialEmi;
+    var remainingPrincipal = loanAmount;
+    var totalPaid = 0.0;
+    var monthsPaid = 0;
+    var year = 1;
+    final breakdown = <StepUpEmiYear>[];
+
+    while (remainingPrincipal > 0.01 && monthsPaid < tenureMonths) {
+      final paymentForYear = emi;
+      for (var month = 0;
+          month < 12 && monthsPaid < tenureMonths && remainingPrincipal > 0.01;
+          month++) {
+        final interest = remainingPrincipal * monthlyRate;
+        final payment = min(paymentForYear, remainingPrincipal + interest).toDouble();
+        totalPaid += payment;
+        remainingPrincipal =
+            max(0.0, remainingPrincipal + interest - payment).toDouble();
+        monthsPaid++;
+      }
+      breakdown.add(StepUpEmiYear(
+        year: year,
+        emiThatYear: paymentForYear,
+        totalPaidTillThisYear: totalPaid,
+        remainingPrincipalAtEndOfYear: remainingPrincipal,
+      ));
+      emi *= 1 + stepUpRate;
+      year++;
+    }
+
+    return StepUpEmiResult(
+      yearlyBreakdown: breakdown,
+      totalPaid: totalPaid,
+      totalInterestPaid: totalPaid - loanAmount,
+      monthsToPayOff: monthsPaid,
     );
   }
 }

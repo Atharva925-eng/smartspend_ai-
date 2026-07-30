@@ -22,7 +22,7 @@ class _NewsScreenState extends State<NewsScreen> {
   }
 
   Future<void> _refresh() async {
-    setState(() => _newsFuture = _newsService.fetchFinanceNews());
+    setState(() => _newsFuture = _newsService.fetchFinanceNews(forceRefresh: true));
     await _newsFuture;
   }
 
@@ -43,20 +43,24 @@ class _NewsScreenState extends State<NewsScreen> {
     return '${difference.inDays} days ago';
   }
 
-  Widget _messageList(String message) {
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      children: [
-        SizedBox(
-          height: 450,
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(message, textAlign: TextAlign.center),
-            ),
-          ),
-        ),
-      ],
+  Widget _sentimentTag(double? score) {
+    if (score == null) return const SizedBox();
+    final isPositive = score > 0.05;
+    final isNegative = score < -0.05;
+    final color = isPositive
+        ? Colors.green
+        : isNegative
+            ? Colors.red
+            : Colors.grey;
+    final label = isPositive
+        ? 'Positive'
+        : isNegative
+            ? 'Negative'
+            : 'Neutral';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(12)),
+      child: Text(label, style: const TextStyle(color: Colors.white, fontSize: 11)),
     );
   }
 
@@ -73,7 +77,7 @@ class _NewsScreenState extends State<NewsScreen> {
             children: [
               SizedBox(
                 width: 105,
-                height: 85,
+                height: 98,
                 child: article.imageUrl == null || article.imageUrl!.isEmpty
                     ? const ColoredBox(
                         color: Color(0xFFE0E0E0),
@@ -93,13 +97,34 @@ class _NewsScreenState extends State<NewsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(article.title,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 8),
-                    Text('${article.source} • ${_timeAgo(article.publishedAt)}',
-                        style: Theme.of(context).textTheme.bodySmall),
+                    Text(
+                      article.title,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${article.source} • ${_timeAgo(article.publishedAt)}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        _sentimentTag(article.sentimentScore),
+                        if (article.entities != null) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              article.entities!.take(3).join(', '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -107,6 +132,23 @@ class _NewsScreenState extends State<NewsScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _messageList(String message) {
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
+        SizedBox(
+          height: 450,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(message, textAlign: TextAlign.center),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -122,16 +164,36 @@ class _NewsScreenState extends State<NewsScreen> {
           }
 
           final result = snapshot.data;
-          final content = result == null || result.errorMessage != null
-              ? _messageList(result?.errorMessage ?? 'Could not load news.')
-              : result.articles.isEmpty
-                  ? _messageList('No finance news is available at the moment.')
-                  : ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
+          if (result == null || result.articles.isEmpty) {
+            return RefreshIndicator(
+              onRefresh: _refresh,
+              child: _messageList(result?.errorMessage ?? 'Could not load news.'),
+            );
+          }
+
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(12),
+              children: [
+                if (result.isFromCache)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 8),
+                    child: Text('Showing saved news. Pull down to refresh.'),
+                  ),
+                if (result.errorMessage != null)
+                  Card(
+                    color: Theme.of(context).colorScheme.errorContainer,
+                    child: Padding(
                       padding: const EdgeInsets.all(12),
-                      children: result.articles.map(_articleCard).toList(),
-                    );
-          return RefreshIndicator(onRefresh: _refresh, child: content);
+                      child: Text(result.errorMessage!),
+                    ),
+                  ),
+                ...result.articles.map(_articleCard),
+              ],
+            ),
+          );
         },
       ),
     );

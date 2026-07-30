@@ -5,10 +5,10 @@ import '../db/database_helper.dart';
 import '../models/transaction.dart';
 import '../parsers/export_helper.dart';
 import '../state/dashboard_month_selection.dart';
-import '../theme/app_theme.dart';
 import 'calculator_screen.dart';
 import 'insights_screen.dart';
 import 'news_screen.dart';
+import 'transactions_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -18,15 +18,19 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  final DatabaseHelper _dbHelper = DatabaseHelper();
+  static const _teal = Color(0xFF1B3A38);
+  static const _lime = Color(0xFFD4FF5C);
+  static const _lavender = Color(0xFFC9BFEA);
+  static const _mint = Color(0xFF7FD9A8);
+  static const _peach = Color(0xFFFFD7BF);
 
+  final DatabaseHelper _dbHelper = DatabaseHelper();
   bool _isLoading = true;
   List<String> _availableMonths = [];
-  double _totalIncome = 0;
-  double _totalExpense = 0;
-  double _totalSavings = 0;
-  List<PieChartSectionData> _pieSections = [];
-  List<BarChartGroupData> _weeklyBars = [];
+  List<Transaction> _transactions = [];
+  List<Map<String, dynamic>> _categoryRows = [];
+  double _income = 0;
+  double _spending = 0;
 
   @override
   void initState() {
@@ -40,77 +44,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
       DashboardMonthSelection.selectedMonth.value = months.first;
       DashboardMonthSelection.hasInitialised = true;
     }
-
-    final selectedMonth = DashboardMonthSelection.selectedMonth.value;
-    final transactions = selectedMonth == null
+    final month = DashboardMonthSelection.selectedMonth.value;
+    final transactions = month == null
         ? await _dbHelper.getAllTransactions()
-        : await _dbHelper.getTransactionsForMonth(selectedMonth);
-    final categoryRows = selectedMonth == null
+        : await _dbHelper.getTransactionsForMonth(month);
+    final categories = month == null
         ? await _dbHelper.getTransactionsByCategory()
-        : await _dbHelper.getTransactionsByCategoryForMonth(selectedMonth);
+        : await _dbHelper.getTransactionsByCategoryForMonth(month);
 
     var income = 0.0;
-    var expense = 0.0;
+    var spending = 0.0;
     for (final transaction in transactions) {
       if (transaction.type.toLowerCase() == 'credit') income += transaction.amount;
-      if (transaction.type.toLowerCase() == 'debit') expense += transaction.amount;
+      if (transaction.type.toLowerCase() == 'debit') spending += transaction.amount;
     }
-
     if (!mounted) return;
     setState(() {
       _availableMonths = months;
-      _totalIncome = income;
-      _totalExpense = expense;
-      _totalSavings = income - expense;
-      _pieSections = _createPieSections(categoryRows);
-      _weeklyBars = _createWeeklyBars(transactions);
+      _transactions = transactions;
+      _categoryRows = categories;
+      _income = income;
+      _spending = spending;
       _isLoading = false;
     });
-  }
-
-  List<PieChartSectionData> _createPieSections(List<Map<String, dynamic>> rows) {
-    const colors = [
-      Colors.red, Colors.blue, Colors.green, Colors.orange,
-      Colors.purple, Colors.teal, Colors.brown, Colors.pink,
-    ];
-
-    return [
-      for (var index = 0; index < rows.length; index++)
-        PieChartSectionData(
-          value: (rows[index]['total'] as num).toDouble(),
-          title: rows[index]['category'] ?? 'Others',
-          radius: 90,
-          color: colors[index % colors.length],
-          titleStyle: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 12,
-          ),
-        ),
-    ];
-  }
-
-  List<BarChartGroupData> _createWeeklyBars(List<Transaction> transactions) {
-    final totals = List<double>.filled(7, 0);
-    for (final transaction in transactions) {
-      if (transaction.type.toLowerCase() == 'debit') {
-        totals[transaction.date.weekday - 1] += transaction.amount;
-      }
-    }
-    return [
-      for (var index = 0; index < 7; index++)
-        BarChartGroupData(
-          x: index,
-          barRods: [
-            BarChartRodData(
-              toY: totals[index],
-              color: Colors.deepPurple,
-              width: 18,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ],
-        ),
-    ];
   }
 
   Future<void> _selectMonth(String value) async {
@@ -119,215 +75,281 @@ class _DashboardScreenState extends State<DashboardScreen> {
     await _loadDashboard();
   }
 
-  Future<void> _showExportOptions() async {
-    final selectedMonth = DashboardMonthSelection.selectedMonth.value;
-    final transactions = selectedMonth == null
-        ? await _dbHelper.getAllTransactions()
-        : await _dbHelper.getTransactionsForMonth(selectedMonth);
-    if (!mounted) return;
-
-    if (transactions.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('There are no transactions to export.')),
-      );
-      return;
-    }
-
-    final format = await showModalBottomSheet<String>(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Wrap(
-          children: [
-            ListTile(
-              leading: const Icon(Icons.picture_as_pdf),
-              title: const Text('Export as PDF'),
-              onTap: () => Navigator.pop(sheetContext, 'pdf'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.table_view),
-              title: const Text('Export as Excel'),
-              onTap: () => Navigator.pop(sheetContext, 'excel'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (format == null || !mounted) return;
-
-    try {
-      final title = selectedMonth == null
-          ? 'SmartSpend AI - All Transactions'
-          : 'SmartSpend AI - ${_monthLabel(selectedMonth)}';
-      if (format == 'pdf') {
-        await ExportHelper.exportTransactionsToPdf(transactions, title);
-      } else {
-        await ExportHelper.exportTransactionsToExcel(transactions);
-      }
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Export failed: $error')),
-      );
-    }
-  }
-
-  String _monthLabel(String yearMonth) {
-    final parts = yearMonth.split('-');
-    const names = [
-      'January', 'February', 'March', 'April', 'May', 'June',
-      'July', 'August', 'September', 'October', 'November', 'December',
-    ];
+  String _monthLabel(String value) {
+    if (value == 'all') return 'All time';
+    const names = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+      'August', 'September', 'October', 'November', 'December'];
+    final parts = value.split('-');
     return '${names[int.parse(parts[1]) - 1]} ${parts[0]}';
   }
 
-  Widget _summaryCard(String title, double amount, Color color, IconData icon) {
-    return Card(
-      elevation: 5,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            CircleAvatar(backgroundColor: color, child: Icon(icon, color: Colors.white)),
-            const SizedBox(width: 15),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontSize: 16)),
-                const SizedBox(height: 5),
-                Text('₹ ${amount.toStringAsFixed(2)}',
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-              ],
-            ),
-          ],
+  String _money(double value) => '₹${value.toStringAsFixed(0)}';
+
+  String get _insightText {
+    final savings = _income - _spending;
+    if (_transactions.isEmpty) return 'Add transactions from SMS to unlock your AI insights.';
+    if (savings >= 0) return 'You saved ${_money(savings)} in this period. Keep it up!';
+    return 'Your spending is ${_money(-savings)} higher than your income this period.';
+  }
+
+  List<PieChartSectionData> get _pieSections {
+    const colors = [_lime, _lavender, _mint, _peach, Color(0xFF8ED1E5)];
+    return [
+      for (var index = 0; index < _categoryRows.length; index++)
+        PieChartSectionData(
+          value: (_categoryRows[index]['total'] as num).toDouble(),
+          color: colors[index % colors.length],
+          radius: 30,
+          title: '',
         ),
+    ];
+  }
+
+  Widget _statCard(String title, double amount, Color amountColor) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: const [BoxShadow(color: Color(0x18000000), blurRadius: 15, offset: Offset(0, 6))],
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: const TextStyle(color: Color(0xFF6E7D7B), fontSize: 13)),
+          const SizedBox(height: 8),
+          Text(_money(amount), style: TextStyle(color: amountColor, fontWeight: FontWeight.w800, fontSize: 22)),
+        ]),
+      ),
+    );
+  }
+
+  Widget _quickCard({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(12)),
+              child: Icon(icon, color: _teal, size: 20),
+            ),
+            const Spacer(),
+            Text(label, style: const TextStyle(color: _teal, fontWeight: FontWeight.w700)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showExportOptions() async {
+    if (_transactions.isEmpty) return _showMessage('There are no transactions to export.');
+    final format = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(child: Wrap(children: [
+        ListTile(leading: const Icon(Icons.picture_as_pdf), title: const Text('Export as PDF'), onTap: () => Navigator.pop(context, 'pdf')),
+        ListTile(leading: const Icon(Icons.table_view), title: const Text('Export as Excel'), onTap: () => Navigator.pop(context, 'excel')),
+      ])),
+    );
+    if (format == null) return;
+    final selected = DashboardMonthSelection.selectedMonth.value;
+    if (format == 'pdf') {
+      await ExportHelper.exportTransactionsToPdf(_transactions, 'SmartSpend AI - ${_monthLabel(selected ?? 'all')}');
+    } else {
+      await ExportHelper.exportTransactionsToExcel(_transactions);
+    }
+  }
+
+  void _showMessage(String message) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+
+  void _showTopSpending() {
+    final totals = <String, double>{};
+    for (final transaction in _transactions.where((t) => t.type.toLowerCase() == 'debit')) {
+      totals[transaction.merchantOrPerson] = (totals[transaction.merchantOrPerson] ?? 0) + transaction.amount;
+    }
+    final entries = totals.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    _showListSheet('Top spending', entries.take(8).map((entry) => '${entry.key}  •  ${_money(entry.value)}').toList());
+  }
+
+  void _showListSheet(String title, List<String> rows) {
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: SizedBox(height: 420, child: Column(children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
+          const SizedBox(height: 8),
+          Expanded(child: rows.isEmpty ? const Center(child: Text('No data yet')) : ListView(children: rows.map((row) => ListTile(title: Text(row))).toList())),
+        ])),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final selectedValue = DashboardMonthSelection.selectedMonth.value ?? 'all';
+    final selected = DashboardMonthSelection.selectedMonth.value ?? 'all';
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('SmartSpend AI'),
-        actions: [
-          IconButton(
-            tooltip: 'Finance News',
-            icon: const Icon(Icons.newspaper_outlined),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const NewsScreen()),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Export transactions',
-            icon: const Icon(Icons.ios_share),
-            onPressed: _showExportOptions,
-          ),
-          IconButton(
-            tooltip: 'Investment Calculators',
-            icon: const Icon(Icons.calculate_outlined),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const CalculatorScreen()),
-            ),
-          ),
-          IconButton(
-            tooltip: 'AI Insights',
-            icon: const Icon(Icons.auto_awesome),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const InsightsScreen()),
-            ),
-          ),
-          ValueListenableBuilder<ThemeMode>(
-            valueListenable: AppThemeMode.mode,
-            builder: (context, mode, child) => IconButton(
-              tooltip: mode == ThemeMode.dark ? 'Use light mode' : 'Use dark mode',
-              icon: Icon(mode == ThemeMode.dark ? Icons.light_mode : Icons.dark_mode),
-              onPressed: AppThemeMode.toggle,
-            ),
-          ),
-        ],
-      ),
+      backgroundColor: const Color(0xFFF5F7F6),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: _loadDashboard,
               child: ListView(
-                padding: const EdgeInsets.all(16),
+                padding: EdgeInsets.zero,
                 children: [
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedValue,
-                    decoration: const InputDecoration(
-                      labelText: 'Dashboard month',
-                      border: OutlineInputBorder(),
+                  Container(
+                    height: 218,
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                    decoration: const BoxDecoration(
+                      color: _teal,
+                      borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
                     ),
-                    items: [
-                      const DropdownMenuItem(value: 'all', child: Text('All Time')),
-                      for (final month in _availableMonths)
-                        DropdownMenuItem(value: month, child: Text(_monthLabel(month))),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) _selectMonth(value);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  _summaryCard('Total Spending', _totalExpense, Colors.red, Icons.arrow_downward),
-                  _summaryCard('Total Income', _totalIncome, Colors.green, Icons.arrow_upward),
-                  _summaryCard('Total Savings', _totalSavings, Colors.blue, Icons.savings),
-                  const SizedBox(height: 20),
-                  const Text('Spending by Category',
-                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    height: 300,
-                    child: _pieSections.isEmpty
-                        ? const Center(child: Text('No category data yet'))
-                        : PieChart(PieChartData(
-                            sections: _pieSections,
-                            centerSpaceRadius: 50,
-                            sectionsSpace: 2,
-                          )),
-                  ),
-                  const SizedBox(height: 40),
-                  const Text('Weekly Spending Trend',
-                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    height: 250,
-                    child: BarChart(
-                      BarChartData(
-                        barGroups: _weeklyBars,
-                        borderData: FlBorderData(show: false),
-                        titlesData: FlTitlesData(
-                          bottomTitles: AxisTitles(
-                            sideTitles: SideTitles(
-                              showTitles: true,
-                              getTitlesWidget: (value, meta) {
-                                const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-                                final index = value.toInt();
-                                return index >= 0 && index < days.length
-                                    ? Padding(
-                                        padding: const EdgeInsets.only(top: 8),
-                                        child: Text(days[index], style: const TextStyle(fontSize: 12)),
-                                      )
-                                    : const SizedBox();
-                              },
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        const Text('SmartSpend AI', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 22)),
+                        const Spacer(),
+                        IconButton(onPressed: () => _showMessage('No new notifications'), icon: const Icon(Icons.notifications_none, color: Colors.white)),
+                      ]),
+                      const SizedBox(height: 18),
+                      const Text('Your money, at a glance', style: TextStyle(color: Color(0xFFD1DCDB))),
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        height: 42,
+                        child: ListView(scrollDirection: Axis.horizontal, children: [
+                          for (final month in ['all', ..._availableMonths]) Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              selected: selected == month,
+                              label: Text(_monthLabel(month)),
+                              labelStyle: TextStyle(color: selected == month ? _teal : Colors.white, fontWeight: FontWeight.w600),
+                              selectedColor: _lime,
+                              backgroundColor: Colors.transparent,
+                              side: BorderSide(color: selected == month ? _lime : Colors.white54),
+                              onSelected: (_) => _selectMonth(month),
                             ),
                           ),
-                          leftTitles: const AxisTitles(
-                            sideTitles: SideTitles(showTitles: true, reservedSize: 42),
-                          ),
-                          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                        ),
+                        ]),
                       ),
+                    ]),
+                  ),
+                  Transform.translate(
+                    offset: const Offset(0, -26),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Row(children: [
+                        _statCard('Spending', _spending, const Color(0xFFE96B5A)),
+                        const SizedBox(width: 12),
+                        _statCard('Income', _income, _mint),
+                      ]),
                     ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(color: _lavender, borderRadius: BorderRadius.circular(18)),
+                      child: Row(children: [
+                        const Icon(Icons.auto_awesome, color: _teal),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(_insightText, style: const TextStyle(color: _teal, fontWeight: FontWeight.w600))),
+                      ]),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('Quick access', style: TextStyle(color: _teal, fontSize: 20, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 12),
+                      GridView.count(
+                        crossAxisCount: 2,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                        childAspectRatio: 1.65,
+                        children: [
+                          _quickCard(icon: Icons.auto_awesome, label: 'Insights', color: _lime, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const InsightsScreen()))),
+                          _quickCard(icon: Icons.trending_down, label: 'Top spending', color: _mint, onTap: _showTopSpending),
+                          _quickCard(icon: Icons.calculate_outlined, label: 'Calculators', color: _lavender, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CalculatorScreen()))),
+                          _quickCard(icon: Icons.newspaper_outlined, label: 'Finance news', color: _peach, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NewsScreen()))),
+                          _quickCard(icon: Icons.ios_share, label: 'Export', color: _lime, onTap: _showExportOptions),
+                          _quickCard(icon: Icons.receipt_long, label: 'Transactions', color: _mint, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TransactionsScreen()))),
+                        ],
+                      ),
+                      const SizedBox(height: 28),
+                      const Text('Spending by category', style: TextStyle(color: _teal, fontSize: 20, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+                        child: _categoryRows.isEmpty
+                            ? const SizedBox(height: 160, child: Center(child: Text('No spending data yet')))
+                            : Row(children: [
+                                SizedBox(height: 160, width: 160, child: PieChart(PieChartData(sections: _pieSections, centerSpaceRadius: 43, sectionsSpace: 3))),
+                                const SizedBox(width: 12),
+                                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  for (var index = 0; index < _categoryRows.length && index < 5; index++) _legendRow(index),
+                                ])),
+                              ]),
+                      ),
+                      const SizedBox(height: 90),
+                    ]),
                   ),
                 ],
               ),
             ),
+      bottomNavigationBar: Container(
+        color: Colors.white,
+        height: 72,
+        child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+          _bottomItem(Icons.home_rounded, true, () {}),
+          _bottomItem(Icons.newspaper_outlined, false, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NewsScreen()))),
+          _bottomItem(Icons.calculate_outlined, false, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CalculatorScreen()))),
+          _bottomItem(Icons.auto_awesome, false, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const InsightsScreen()))),
+        ]),
+      ),
+    );
+  }
+
+  Widget _legendRow(int index) {
+    const colors = [_lime, _lavender, _mint, _peach, Color(0xFF8ED1E5)];
+    final row = _categoryRows[index];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Row(children: [
+        Container(width: 10, height: 10, decoration: BoxDecoration(color: colors[index % colors.length], shape: BoxShape.circle)),
+        const SizedBox(width: 7),
+        Expanded(child: Text(row['category'] ?? 'Others', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
+        Text(_money((row['total'] as num).toDouble()), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+      ]),
+    );
+  }
+
+  Widget _bottomItem(IconData icon, bool active, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: SizedBox(
+        width: 58,
+        height: 58,
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: active ? _lime : Colors.transparent, borderRadius: BorderRadius.circular(16)),
+            child: Icon(icon, color: _teal),
+          ),
+        ),
+      ),
     );
   }
 }
