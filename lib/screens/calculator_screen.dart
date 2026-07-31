@@ -15,7 +15,6 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   static const _lime = Color(0xFFD4FF5C);
   static const _lavender = Color(0xFFC9BFEA);
   static const _mint = Color(0xFFDDF4E7);
-  static const _peach = Color(0xFFF5E9DC);
 
   int _tab = 0;
   FinanceResult? _result;
@@ -23,6 +22,8 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   double _sipAmount = 5000;
   double _sipRate = 12;
   double _sipYears = 10;
+  bool _sipEnableStepUp = false;
+  double _sipStepUpRate = 10;
   double _fdAmount = 100000;
   double _fdRate = 7;
   double _fdYears = 3;
@@ -32,28 +33,39 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   double _loanAmount = 500000;
   double _loanRate = 10;
   double _loanMonths = 60;
+  double _ciAmount = 100000;
+  double _ciRate = 7;
+  double _ciYears = 5;
 
-  String get _name => const ['SIP', 'FD', 'RD', 'EMI'][_tab];
+  String get _name => const ['SIP', 'FD', 'RD', 'EMI', 'Compound'][_tab];
   bool get _isLoan => _tab == 3;
+
+  @override
+  void initState() {
+    super.initState();
+    _calculate();
+  }
 
   void _selectTab(int index) {
     setState(() {
       _tab = index;
-      _result = null;
     });
+    _calculate();
   }
 
   void _calculate() {
     setState(() {
       switch (_tab) {
         case 0:
-          _result = FinanceCalculators.calculateSIP(_sipAmount, _sipRate, _sipYears.round());
+          _result = FinanceCalculators.calculateSIP(_sipAmount, _sipRate, _sipYears.round(), enableStepUp: _sipEnableStepUp, stepUpPercent: _sipStepUpRate);
         case 1:
           _result = FinanceCalculators.calculateFD(_fdAmount, _fdRate, _fdYears.round());
         case 2:
           _result = FinanceCalculators.calculateRD(_rdAmount, _rdRate, _rdMonths.round());
         case 3:
           _result = FinanceCalculators.calculateEMI(_loanAmount, _loanRate, _loanMonths.round());
+        case 4:
+          _result = FinanceCalculators.calculateCompoundInterest(_ciAmount, _ciRate, _ciYears.round());
       }
     });
   }
@@ -130,33 +142,34 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
               ],
             ),
           ),
-          Row(
-            children: List.generate(4, (index) {
-              final selected = index == _tab;
-              return Expanded(
-                child: Padding(
-                  padding: EdgeInsets.only(right: index == 3 ? 0 : 7),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: List.generate(5, (index) {
+                final selected = index == _tab;
+                return Padding(
+                  padding: EdgeInsets.only(right: index == 4 ? 0 : 7),
                   child: InkWell(
                     onTap: () => _selectTab(index),
                     borderRadius: BorderRadius.circular(22),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 180),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 20),
                       decoration: BoxDecoration(
                         color: selected ? _lime : Colors.white.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(22),
                         border: Border.all(color: selected ? _lime : Colors.white.withValues(alpha: 0.55)),
                       ),
                       child: Text(
-                        const ['SIP', 'FD', 'RD', 'EMI'][index],
+                        const ['SIP', 'FD', 'RD', 'EMI', 'Compound'][index],
                         textAlign: TextAlign.center,
                         style: TextStyle(color: selected ? _teal : Colors.white, fontWeight: FontWeight.w800),
                       ),
                     ),
                   ),
-                ),
-              );
-            }),
+                );
+              }),
+            ),
           ),
         ],
       ),
@@ -180,10 +193,15 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           _slider('Interest rate', _rdRate, 1, 15, 0.25, (v) => '${v.toStringAsFixed(2)}%', (value) => _rdRate = value),
           _slider('Tenure', _rdMonths, 6, 120, 1, (v) => '${v.round()} months', (value) => _rdMonths = value),
         ],
-      _ => [
+      3 => [
           _slider('Loan amount', _loanAmount, 10000, 5000000, 10000, _money, (value) => _loanAmount = value),
           _slider('Interest rate', _loanRate, 1, 25, 0.25, (v) => '${v.toStringAsFixed(2)}%', (value) => _loanRate = value),
           _slider('Loan tenure', _loanMonths, 6, 360, 1, (v) => '${v.round()} months', (value) => _loanMonths = value),
+        ],
+      _ => [
+          _slider('Principal amount', _ciAmount, 1000, 1000000, 1000, _money, (value) => _ciAmount = value),
+          _slider('Interest rate', _ciRate, 1, 30, 0.5, (v) => '${v.toStringAsFixed(1)}%', (value) => _ciRate = value),
+          _slider('Time period', _ciYears, 1, 30, 1, (v) => '${v.round()} years', (value) => _ciYears = value),
         ],
     };
 
@@ -202,20 +220,22 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           Text(_formHint, style: const TextStyle(color: Color(0xFF74827F), fontSize: 14)),
           const SizedBox(height: 16),
           ...sliders,
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: _calculate,
-              style: FilledButton.styleFrom(
-                backgroundColor: _teal,
-                foregroundColor: _lime,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: const StadiumBorder(),
-              ),
-              child: const Text('Calculate', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          if (_tab == 0) ...[
+            CheckboxListTile(
+              title: const Text('Enable Annual Increment', style: TextStyle(color: _teal, fontWeight: FontWeight.w700, fontSize: 14)),
+              value: _sipEnableStepUp,
+              activeColor: _lime,
+              checkColor: _teal,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              onChanged: (val) {
+                setState(() => _sipEnableStepUp = val ?? false);
+                _calculate();
+              },
             ),
-          ),
+            if (_sipEnableStepUp)
+              _slider('Annual Step-up', _sipStepUpRate, 1, 50, 1, (v) => '${v.round()}%', (value) => _sipStepUpRate = value),
+          ],
         ],
       ),
     );
@@ -225,7 +245,8 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         0 => 'Grow a monthly investment with compound returns.',
         1 => 'Estimate the maturity amount for a fixed deposit.',
         2 => 'Plan a recurring monthly deposit.',
-        _ => 'Estimate your monthly loan instalment.',
+        3 => 'Estimate your monthly loan instalment.',
+        _ => 'Calculate compound interest over time.',
       };
 
   Widget _slider(
@@ -263,10 +284,10 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
               min: min,
               max: max,
               divisions: divisions,
-              onChanged: (newValue) => setState(() {
+              onChanged: (newValue) {
                 onChanged(newValue);
-                _result = null;
-              }),
+                _calculate();
+              },
             ),
           ),
         ],
@@ -291,7 +312,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           children: [
             Expanded(child: _statCard(investedLabel, _money(result.totalInvested), _lavender, Icons.account_balance_wallet_rounded)),
             const SizedBox(width: 10),
-            Expanded(child: _statCard(returnsLabel, _money(result.estimatedReturns), _peach, Icons.trending_up_rounded)),
+            Expanded(child: _statCard(returnsLabel, _money(result.estimatedReturns), const Color(0xFFD4FF5C), Icons.trending_up_rounded)),
           ],
         ),
         const SizedBox(height: 10),
@@ -300,7 +321,45 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         const Text('Amount breakdown', style: TextStyle(color: _teal, fontSize: 18, fontWeight: FontWeight.w800)),
         const SizedBox(height: 12),
         _donutChart(result, investedLabel, returnsLabel),
+        if (result.yearlyBreakdown != null) ...[
+          const SizedBox(height: 24),
+          const Text('Year-wise breakdown', style: TextStyle(color: _teal, fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 12),
+          _breakdownTable(result.yearlyBreakdown!),
+        ],
       ],
+    );
+  }
+
+  Widget _breakdownTable(List<Map<String, dynamic>> breakdown) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [BoxShadow(color: Color(0x18000000), blurRadius: 10, offset: Offset(0, 4))],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: DataTable(
+        headingRowColor: WidgetStateProperty.all(const Color(0xFFF0F5F4)),
+        dataRowMaxHeight: 56,
+        columns: [
+          const DataColumn(label: Text('Year', style: TextStyle(color: _teal, fontWeight: FontWeight.bold))),
+          DataColumn(label: Text(_tab == 0 || _tab == 2 ? 'Deposit' : 'Principal', style: const TextStyle(color: _teal, fontWeight: FontWeight.bold))),
+          if (_tab == 0 && _sipEnableStepUp)
+            const DataColumn(label: Text('+%', style: TextStyle(color: _teal, fontWeight: FontWeight.bold))),
+        ],
+        rows: breakdown.map((row) {
+          return DataRow(
+            cells: [
+              DataCell(Text(row['year'].toString(), style: const TextStyle(color: Color(0xFF556260)))),
+              DataCell(Text(_money(row['amount'] as double), style: const TextStyle(color: _teal, fontWeight: FontWeight.w600))),
+              if (_tab == 0 && _sipEnableStepUp)
+                DataCell(Text('${(row['increasePercent'] as double).round()}%', style: const TextStyle(color: Color(0xFF556260)))),
+            ],
+          );
+        }).toList(),
+      ),
     );
   }
 

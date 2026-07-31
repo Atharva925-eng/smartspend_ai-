@@ -6,6 +6,7 @@ import '../models/transaction.dart';
 import '../parsers/export_helper.dart';
 import '../parsers/sms_reader.dart';
 import '../state/dashboard_month_selection.dart';
+import 'bank_benefits_screen.dart';
 import 'calculator_screen.dart';
 import 'insights_screen.dart';
 import 'news_screen.dart';
@@ -357,6 +358,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           _quickCard(icon: Icons.newspaper_outlined, label: 'Finance news', color: _peach, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NewsScreen()))),
                           _quickCard(icon: Icons.ios_share, label: 'Export', color: _lime, onTap: _showExportOptions),
                           _quickCard(icon: Icons.receipt_long, label: 'Transactions', color: _mint, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TransactionsScreen()))),
+                          _quickCard(icon: Icons.account_balance_rounded, label: 'Bank Benefits', color: _lavender, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BankBenefitsScreen()))),
                         ],
                       ),
                       const SizedBox(height: 28),

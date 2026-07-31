@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart' hide Transaction;
 import 'package:path/path.dart';
 import '../models/transaction.dart';
@@ -143,7 +144,7 @@ class DatabaseHelper {
   Future<int> resetDatabase() async {
     final db = await database;
     final count = await db.delete('transactions'); // clears all rows, keeps the table structure
-    print('✅ DELETED $count rows from transactions table.');
+    debugPrint('✅ DELETED $count rows from transactions table.');
     return count;
   }
 

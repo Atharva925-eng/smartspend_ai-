@@ -9,12 +9,14 @@ class FinanceResult {
     required this.estimatedReturns,
     required this.maturityValue,
     this.monthlyEmi,
+    this.yearlyBreakdown,
   });
 
   final double totalInvested;
   final double estimatedReturns;
   final double maturityValue;
   final double? monthlyEmi;
+  final List<Map<String, dynamic>>? yearlyBreakdown;
 }
 
 /// Pure finance formulas. These methods use no Flutter, database, or SMS data.
@@ -24,20 +26,35 @@ class FinanceCalculators {
   static FinanceResult calculateSIP(
     double monthlyInvestment,
     double annualReturnRate,
-    int years,
-  ) {
-    final months = years * 12;
+    int years, {
+    bool enableStepUp = false,
+    double stepUpPercent = 0.0,
+  }) {
     final monthlyRate = annualReturnRate / 12 / 100;
-    final invested = monthlyInvestment * months;
-    final maturity = monthlyRate == 0
-        ? invested
-        : monthlyInvestment *
-            ((pow(1 + monthlyRate, months) - 1) / monthlyRate) *
-            (1 + monthlyRate);
+    final stepUpRate = enableStepUp ? stepUpPercent / 100 : 0.0;
+    var currentMonthlySIP = monthlyInvestment;
+    var invested = 0.0;
+    var balance = 0.0;
+    final breakdown = <Map<String, dynamic>>[];
+
+    for (var year = 1; year <= years; year++) {
+      for (var month = 0; month < 12; month++) {
+        invested += currentMonthlySIP;
+        balance = (balance + currentMonthlySIP) * (1 + monthlyRate);
+      }
+      breakdown.add({
+        'year': year,
+        'amount': currentMonthlySIP,
+        'increasePercent': enableStepUp && year > 1 ? stepUpPercent : 0.0,
+      });
+      currentMonthlySIP *= (1 + stepUpRate);
+    }
+
     return FinanceResult(
       totalInvested: invested,
-      estimatedReturns: maturity - invested,
-      maturityValue: maturity,
+      estimatedReturns: balance - invested,
+      maturityValue: balance,
+      yearlyBreakdown: breakdown,
     );
   }
 
@@ -59,23 +76,67 @@ class FinanceCalculators {
   }
 
   /// RD future value using monthly compounding and deposits at the start of
-  /// each month, matching the convention used by the SIP formula above.
+  /// each month.
   static FinanceResult calculateRD(
     double monthlyDeposit,
     double annualInterestRate,
     int months,
   ) {
     final monthlyRate = annualInterestRate / 12 / 100;
-    final invested = monthlyDeposit * months;
-    final maturity = monthlyRate == 0
-        ? invested
-        : monthlyDeposit *
-            ((pow(1 + monthlyRate, months) - 1) / monthlyRate) *
-            (1 + monthlyRate);
+    var invested = 0.0;
+    var balance = 0.0;
+    final breakdown = <Map<String, dynamic>>[];
+    final fullYears = months ~/ 12;
+    final remainingMonths = months % 12;
+
+    for (var year = 1; year <= fullYears + (remainingMonths > 0 ? 1 : 0); year++) {
+      final monthsInThisYear = (year <= fullYears) ? 12 : remainingMonths;
+      for (var m = 0; m < monthsInThisYear; m++) {
+        invested += monthlyDeposit;
+        balance = (balance + monthlyDeposit) * (1 + monthlyRate);
+      }
+      breakdown.add({
+        'year': year,
+        'amount': monthlyDeposit,
+        'increasePercent': 0.0,
+      });
+    }
+
     return FinanceResult(
       totalInvested: invested,
-      estimatedReturns: maturity - invested,
-      maturityValue: maturity,
+      estimatedReturns: balance - invested,
+      maturityValue: balance,
+      yearlyBreakdown: breakdown,
+    );
+  }
+
+  /// Compound Interest formula: A = P(1 + r/n)^(nt)
+  static FinanceResult calculateCompoundInterest(
+    double principal,
+    double annualInterestRate,
+    int years, {
+    int compoundingFrequency = 1, // Default Annually
+  }) {
+    final rate = annualInterestRate / 100;
+    final breakdown = <Map<String, dynamic>>[];
+    var balance = principal;
+
+    for (var year = 1; year <= years; year++) {
+      balance = balance * pow(1 + rate / compoundingFrequency, compoundingFrequency);
+      breakdown.add({
+        'year': year,
+        'amount': principal,
+        'increasePercent': 0.0,
+        'interestEarnedTillYear': balance - principal,
+        'balance': balance,
+      });
+    }
+
+    return FinanceResult(
+      totalInvested: principal,
+      estimatedReturns: balance - principal,
+      maturityValue: balance,
+      yearlyBreakdown: breakdown,
     );
   }
 
