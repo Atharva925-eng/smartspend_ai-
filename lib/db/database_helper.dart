@@ -65,16 +65,14 @@ class DatabaseHelper {
     return rows.map((row) => Transaction.fromMap(row)).toList();
   }
 
-  // ---------- CHECK DUPLICATE (based on rawMessage) ----------
-  // Every SMS body is unique text, so if we've already stored this exact
-  // message, it's the same transaction being read again.
-  Future<bool> checkDuplicate(String rawMessage) async {
+  // ---------- CHECK DUPLICATE (based on amount, merchant, and date) ----------
+  Future<bool> checkDuplicate(Transaction t) async {
     final db = await database;
 
     final List<Map<String, dynamic>> rows = await db.query(
       'transactions',
-      where: 'rawMessage = ?',
-      whereArgs: [rawMessage],
+      where: 'amount = ? AND merchantOrPerson = ? AND date = ?',
+      whereArgs: [t.amount, t.merchantOrPerson, t.date.toIso8601String()],
     );
 
     return rows.isNotEmpty;
@@ -142,9 +140,11 @@ class DatabaseHelper {
     ''', [yearMonth]);
   }
 // ---------- RESET (for testing/demo only — wipes all data) ----------
-  Future<void> resetDatabase() async {
+  Future<int> resetDatabase() async {
     final db = await database;
-    await db.delete('transactions'); // clears all rows, keeps the table structure
+    final count = await db.delete('transactions'); // clears all rows, keeps the table structure
+    print('✅ DELETED $count rows from transactions table.');
+    return count;
   }
 
 }

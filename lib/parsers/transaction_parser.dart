@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import '../models/transaction.dart';
 import 'categorizer.dart';
 
@@ -164,78 +165,29 @@ class TransactionParser {
 
   String extractMerchantOrPerson(String message) {
     final patterns = [
-
-      // BOI
-      RegExp(
-        r'credited\s+to\s+(.+?)\s+via',
-        caseSensitive: false,
-      ),
-
-      // Received from Rahul via UPI
-      RegExp(
-        r'received\s+from\s+(.+?)(?:\s+via|\s+on|$)',
-        caseSensitive: false,
-      ),
-
-      // From Rahul via UPI
-      RegExp(
-        r'from\s+(.+?)\s+via',
-        caseSensitive: false,
-      ),
-
-      // Paid to Amazon via UPI
-      RegExp(
-        r'paid\s+to\s+(.+?)(?:\s+via|\s+on|$)',
-        caseSensitive: false,
-      ),
-
-      // Sent to Amazon
-      RegExp(
-        r'sent\s+to\s+(.+?)(?:\s+via|\s+on|$)',
-        caseSensitive: false,
-      ),
-
-      // Transferred to Amazon
-      RegExp(
-        r'transferred\s+to\s+(.+?)(?:\s+via|\s+on|$)',
-        caseSensitive: false,
-      ),
-
-      // to Amazon via
-      RegExp(
-        r'to\s+(.+?)\s+via',
-        caseSensitive: false,
-      ),
-
-      // to Amazon on
-      RegExp(
-        r'to\s+(.+?)\s+on',
-        caseSensitive: false,
-      ),
-
-      // at DMART using Card
-      RegExp(
-        r'at\s+(.+?)\s+using',
-        caseSensitive: false,
-      ),
-
-      // at DMART on
-      RegExp(
-        r'at\s+(.+?)\s+on',
-        caseSensitive: false,
-      ),
-
-      // Purchase at DMART
-      RegExp(
-        r'purchase\s+at\s+(.+?)(?:\s+on|$)',
-        caseSensitive: false,
-      ),
+      RegExp(r'credited\s+to\s+(.+?)\s+via', caseSensitive: false),
+      RegExp(r'received\s+from\s+(.+?)(?:\s+via|\s+on|$)', caseSensitive: false),
+      RegExp(r'from\s+(.+?)\s+via', caseSensitive: false),
+      RegExp(r'paid\s+to\s+(.+?)(?:\s+via|\s+on|$)', caseSensitive: false),
+      RegExp(r'sent\s+to\s+(.+?)(?:\s+via|\s+on|$)', caseSensitive: false),
+      RegExp(r'transferred\s+to\s+(.+?)(?:\s+via|\s+on|$)', caseSensitive: false),
+      RegExp(r'to\s+(.+?)\s+via', caseSensitive: false),
+      RegExp(r'to\s+(.+?)\s+on', caseSensitive: false),
+      RegExp(r'at\s+(.+?)\s+using', caseSensitive: false),
+      RegExp(r'at\s+(.+?)\s+on', caseSensitive: false),
+      RegExp(r'purchase\s+at\s+(.+?)(?:\s+on|$)', caseSensitive: false),
+      RegExp(r'UPI/(?:[A-Z0-9]+)/(.+?)/', caseSensitive: false),
+      RegExp(r'IMPS/(?:[A-Z0-9]+)/(.+?)/', caseSensitive: false),
+      RegExp(r'NEFT/(?:[A-Z0-9]+)/(.+?)/', caseSensitive: false),
     ];
 
     for (final pattern in patterns) {
       final match = pattern.firstMatch(message);
 
       if (match != null) {
+        if (kDebugMode) {
+          print('Regex Matched: ${pattern.pattern} -> ${match.group(1)}');
+        }
         return cleanMerchant(match.group(1)!);
       }
     }
@@ -247,94 +199,115 @@ class TransactionParser {
   // MAIN PARSER
   // ===========================
 
- Transaction parseTransactionSms(
-  String sender,
-  String message,
-  ) {
-  try {
-    if (isPromotionalOrNonTransactionSms(message)) {
-      return Transaction(
-        amount: 0,
-        type: 'unknown',
-        mode: 'Unknown',
-        merchantOrPerson: 'Unknown',
-        category: 'Others',
-        date: DateTime.now(),
-        rawMessage: message,
-        sender: sender,
-        parsed: false,
-        parseError: 'Promotional or non-transaction SMS',
-      );
+  Transaction parseTransactionSms(
+    String sender,
+    String message, {
+    int? smsTimestampMs,
+  }) {
+    if (kDebugMode) {
+      print('\n--- Parsing SMS ---');
+      print('Raw SMS: $message');
+      print('Sender: $sender');
     }
 
-    final amount = extractAmount(message);
+    DateTime transactionDate = smsTimestampMs != null
+        ? DateTime.fromMillisecondsSinceEpoch(smsTimestampMs)
+        : DateTime.now();
 
-    if (amount <= 0) {
-      return Transaction(
-        amount: 0,
-        type: 'unknown',
-        mode: 'Unknown',
-        merchantOrPerson: 'Unknown',
-        category: 'Others',
-        date: DateTime.now(),
-        rawMessage: message,
-        sender: sender,
-        parsed: false,
-        parseError: 'Amount not found',
+    try {
+      if (isPromotionalOrNonTransactionSms(message)) {
+        if (kDebugMode) print('Result: Promotional SMS ignored.');
+        return Transaction(
+          amount: 0,
+          type: 'unknown',
+          mode: 'Unknown',
+          merchantOrPerson: 'Unknown',
+          category: 'Others',
+          date: transactionDate,
+          rawMessage: message,
+          sender: sender,
+          parsed: false,
+          parseError: 'Promotional or non-transaction SMS',
         );
-    }
+      }
 
-    final type = extractType(message);
+      final amount = extractAmount(message);
 
-    if (type == 'unknown') {
+      if (amount <= 0) {
+        if (kDebugMode) print('Result: Amount not found.');
+        return Transaction(
+          amount: 0,
+          type: 'unknown',
+          mode: 'Unknown',
+          merchantOrPerson: 'Unknown',
+          category: 'Others',
+          date: transactionDate,
+          rawMessage: message,
+          sender: sender,
+          parsed: false,
+          parseError: 'Amount not found',
+        );
+      }
+
+      final type = extractType(message);
+
+      if (type == 'unknown') {
+        if (kDebugMode) print('Result: Transaction type not found.');
+        return Transaction(
+          amount: amount,
+          type: type,
+          mode: 'Unknown',
+          merchantOrPerson: 'Unknown',
+          category: 'Others',
+          date: transactionDate,
+          rawMessage: message,
+          sender: sender,
+          parsed: false,
+          parseError: 'Transaction type not found',
+        );
+      }
+
+      final mode = extractMode(message);
+
+      String merchant = extractMerchantOrPerson(message);
+
+      if (merchant == 'Unknown' || merchant.isEmpty) {
+        // Fallback: truncated SMS or sender ID
+        merchant = message.length > 30 ? '${message.substring(0, 30)}...' : message;
+      }
+
+      final category = Categorizer.categorizeTransaction(merchant, mode);
+
+      if (kDebugMode) {
+        print('Parsed successfully: Amount=$amount, Type=$type, Merchant=$merchant, Category=$category, Date=$transactionDate');
+      }
+
       return Transaction(
         amount: amount,
         type: type,
+        mode: mode,
+        merchantOrPerson: merchant,
+        category: category,
+        date: transactionDate,
+        rawMessage: message,
+        sender: sender,
+        parsed: true,
+        parseError: '',
+      );
+    } catch (e) {
+      if (kDebugMode) print('Error parsing SMS: $e');
+      return Transaction(
+        amount: 0,
+        type: 'unknown',
         mode: 'Unknown',
         merchantOrPerson: 'Unknown',
         category: 'Others',
-        date: DateTime.now(),
+        date: transactionDate,
         rawMessage: message,
         sender: sender,
         parsed: false,
-        parseError: 'Transaction type not found',
+        parseError: e.toString(),
       );
     }
-
-    final mode = extractMode(message);
-
-    final merchant = extractMerchantOrPerson(message);
-
-    final category = Categorizer.categorizeTransaction(
-        merchant,
-        mode,
-        );
-
-    return Transaction(
-      amount: amount,
-      type: type,
-      mode: mode,
-      merchantOrPerson: merchant,
-      category: category,
-      date: DateTime.now(),
-      rawMessage: message,
-      sender: sender,
-      parsed: true,
-      parseError: '',
-    );
-  } catch (e) {
-    return Transaction(
-      amount: 0,
-      type: 'unknown',
-      mode: 'Unknown',
-      merchantOrPerson: 'Unknown',
-      category: 'Others',
-      date: DateTime.now(),
-      rawMessage: message,
-      sender: sender,
-      parsed: false,
-      parseError: e.toString(),
-    );
   }
-}
 }

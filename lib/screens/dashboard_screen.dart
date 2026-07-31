@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import '../db/database_helper.dart';
 import '../models/transaction.dart';
 import '../parsers/export_helper.dart';
+import '../parsers/sms_reader.dart';
 import '../state/dashboard_month_selection.dart';
 import 'calculator_screen.dart';
 import 'insights_screen.dart';
 import 'news_screen.dart';
+import 'settings_screen.dart';
 import 'transactions_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -195,6 +197,72 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  void _showDeveloperMenu() {
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (context) => SafeArea(
+        child: Wrap(
+          children: [
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              child: Text(
+                'Developer Options',
+                style: TextStyle(color: _teal, fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.sync_rounded, color: _teal),
+              title: const Text('Force SMS Sync', style: TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: const Text('Fetch and parse latest messages manually'),
+              onTap: () async {
+                Navigator.pop(context);
+                setState(() => _isLoading = true);
+                final smsReader = SmsReader();
+                await smsReader.printInboxMessages();
+                await _loadDashboard();
+                _showMessage('SMS Sync completed!');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_sweep_rounded, color: Colors.red),
+              title: const Text('Reset Database', style: TextStyle(color: Colors.red, fontWeight: FontWeight.w600)),
+              subtitle: const Text('Wipe all transactions to start fresh'),
+              onTap: () async {
+                Navigator.pop(context);
+                final confirm = await showDialog<bool>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: const Text('Confirm Reset'),
+                    content: const Text('This will delete all transactions in your database. This cannot be undone.'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, true),
+                        style: TextButton.styleFrom(foregroundColor: Colors.red),
+                        child: const Text('Reset'),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirm == true) {
+                  setState(() => _isLoading = true);
+                  await _dbHelper.resetDatabase();
+                  await _loadDashboard();
+                  _showMessage('Database wiped successfully!');
+                }
+              },
+            ),
+            const SizedBox(height: 16),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final selected = DashboardMonthSelection.selectedMonth.value ?? 'all';
@@ -216,8 +284,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
-                        const Text('SmartSpend AI', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 22)),
+                        GestureDetector(
+                          onLongPress: _showDeveloperMenu,
+                          child: const Text('SmartSpend AI', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 22)),
+                        ),
                         const Spacer(),
+                        IconButton(onPressed: () { _loadDashboard(); _showMessage('Refreshed'); }, icon: const Icon(Icons.refresh, color: Colors.white)),
+                        IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())), icon: const Icon(Icons.settings, color: Colors.white)),
                         IconButton(onPressed: () => _showMessage('No new notifications'), icon: const Icon(Icons.notifications_none, color: Colors.white)),
                       ]),
                       const SizedBox(height: 18),

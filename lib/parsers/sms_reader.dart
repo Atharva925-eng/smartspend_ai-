@@ -19,19 +19,19 @@ class SmsReader {
     }
 
     try {
+      // SmsColumn.DATE gives milliseconds-since-epoch for the real SMS timestamp.
       final List<SmsMessage> messages = await _telephony.getInboxSms(
         columns: [
           SmsColumn.ADDRESS,
           SmsColumn.BODY,
-          SmsColumn.DATE,
+          SmsColumn.DATE, // real timestamp — NOT DateTime.now()
         ],
       );
 
-      debugPrint("SMS Reader: ${messages.length} messages found.");
-
+      debugPrint('SMS Reader: ${messages.length} messages found.');
       return messages;
     } catch (e) {
-      debugPrint("SMS Reader Error: $e");
+      debugPrint('SMS Reader Error: $e');
       return [];
     }
   }
@@ -39,49 +39,51 @@ class SmsReader {
   Future<void> printInboxMessages() async {
     final List<SmsMessage> messages = await getInboxMessages();
 
-    debugPrint("");
-    debugPrint("========== SMARTSPEND AI ==========");
-    debugPrint("Total SMS: ${messages.length}");
-    debugPrint("");
+    debugPrint('');
+    debugPrint('========== SMARTSPEND AI ==========');
+    debugPrint('Total SMS: ${messages.length}');
+    debugPrint('');
 
     for (final sms in messages) {
+      // ✅ FIX: pass the real SMS epoch timestamp so the parser does NOT
+      //         fall back to DateTime.now().  sms.date is an int? (ms epoch).
       final Transaction transaction = _parser.parseTransactionSms(
-        sms.address ?? "Unknown",
-        sms.body ?? "",
+        sms.address ?? 'Unknown',
+        sms.body ?? '',
+        smsTimestampMs: sms.date,
       );
 
-      debugPrint("==========================================");
-      debugPrint("Sender      : ${transaction.sender}");
-      debugPrint("Amount      : ₹${transaction.amount}");
-      debugPrint("Type        : ${transaction.type}");
-      debugPrint("Mode        : ${transaction.mode}");
-      debugPrint("Merchant    : ${transaction.merchantOrPerson}");
-      debugPrint("Category    : ${transaction.category}");
-      debugPrint("Parsed      : ${transaction.parsed}");
+      debugPrint('==========================================');
+      debugPrint('Sender      : ${transaction.sender}');
+      debugPrint('Amount      : ₹${transaction.amount}');
+      debugPrint('Type        : ${transaction.type}');
+      debugPrint('Mode        : ${transaction.mode}');
+      debugPrint('Merchant    : ${transaction.merchantOrPerson}');
+      debugPrint('Category    : ${transaction.category}');
+      debugPrint('Date        : ${transaction.date}');
+      debugPrint('Parsed      : ${transaction.parsed}');
 
       if (!transaction.parsed) {
-        debugPrint("Reason      : ${transaction.parseError}");
+        debugPrint('Reason      : ${transaction.parseError}');
       }
 
-      debugPrint("Raw SMS     : ${transaction.rawMessage}");
+      debugPrint('Raw SMS     : ${transaction.rawMessage}');
 
       if (transaction.parsed) {
-        final bool exists = await dbHelper.checkDuplicate(
-          transaction.rawMessage,
-        );
+        final bool exists = await dbHelper.checkDuplicate(transaction);
 
         if (!exists) {
           await dbHelper.insertTransaction(transaction);
-          debugPrint("✅ Saved to SQLite");
+          debugPrint('✅ Saved to SQLite');
         } else {
-          debugPrint("⚠ Duplicate skipped");
+          debugPrint('⚠ Duplicate skipped');
         }
       }
 
-      debugPrint("==========================================");
-      debugPrint("");
+      debugPrint('==========================================');
+      debugPrint('');
     }
 
-    debugPrint("========== END OF SMARTSPEND AI ==========");
+    debugPrint('========== END OF SMARTSPEND AI ==========');
   }
 }

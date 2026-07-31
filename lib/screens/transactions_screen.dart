@@ -112,7 +112,12 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           const SizedBox(width: 12),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(
-              transaction.merchantOrPerson.isEmpty ? 'Unknown merchant' : transaction.merchantOrPerson,
+              isDebit ? 'Sent to' : 'Received from',
+              style: const TextStyle(color: Color(0xFF7A8987), fontSize: 11),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              transaction.merchantOrPerson.isEmpty ? 'Unknown' : transaction.merchantOrPerson,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: _teal, fontWeight: FontWeight.w700, fontSize: 15),
